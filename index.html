@@ -211,17 +211,9 @@ h1 {
 
 .parts-grid {
   display: grid;
-  grid-template-columns: repeat(5, 210px);
-  justify-content: center;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 12px;
 }
-
-/* 화면의 파츠 카드도 3개 / 5개 / 5개 순서로 배치 */
-.parts-grid .part-card:nth-child(1) { grid-column: 2; grid-row: 1; }
-.parts-grid .part-card:nth-child(2) { grid-column: 3; grid-row: 1; }
-.parts-grid .part-card:nth-child(3) { grid-column: 4; grid-row: 1; }
-.parts-grid .part-card:nth-child(n+4):nth-child(-n+8) { grid-row: 2; }
-.parts-grid .part-card:nth-child(n+9) { grid-row: 3; }
 
 .part-card {
   min-width: 0;
@@ -250,7 +242,7 @@ h1 {
   align-items: center;
   justify-content: center;
   width: 100%;
-  aspect-ratio: 1 / 0.82;
+  aspect-ratio: 1 / 1;
   padding: 7px;
   border: 0;
   background: white;
@@ -420,17 +412,81 @@ h1 {
 }
 
 
-/* 파츠 목록 레이아웃 */
+/* 캐릭터 미리보기와 파츠 선택 레이아웃 */
+.editor-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.7fr);
+  gap: 22px;
+  align-items: start;
+}
+.preview-panel {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+}
+.preview-heading { margin: 0 0 12px; font-size: 18px; }
+.character-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fafafa, #f1f1f1);
+  isolation: isolate;
+}
+.character-preview .preview-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.preview-empty {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; text-align: center; color: #888;
+  font-size: 14px; line-height: 1.6;
+}
+.preview-caption { margin: 9px 0 0; color: var(--subtext); font-size: 11px; line-height: 1.5; }
 .parts-panel { min-width: 0; }
-.parts-panel .parts-grid { grid-template-columns: repeat(5, 210px); }
+.parts-panel .parts-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.parts-panel .parts-grid > .part-card:nth-child(4) { grid-column-start: 1; }
 
-@media (max-width: 1200px) {
+@media (max-width: 1000px) {
   .parts-panel .parts-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 @media (max-width: 600px) {
+  body { padding: 14px; }
+  h1 { font-size: 22px; }
+  .character-area { width: 100%; }
+  .character-header { gap: 8px; flex-wrap: nowrap; }
+  #pageTitle { font-size: 20px; }
+  .character-list { height: 60px; }
+  .character-button { max-width: 100%; }
+
+  .editor-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .preview-panel { position: static; }
+  .character-preview { max-height: 420px; margin: 0 auto; }
   .parts-panel .parts-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+
   .part-title { font-size: 12px; }
+
+  #partsModal .modal {
+    width: min(90vw, 82dvh);
+    height: min(90vw, 82dvh);
+    padding: 12px;
+  }
+
+  .parts-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
 }
 </style>
 </head>
@@ -442,6 +498,8 @@ h1 {
       <div class="export-heading">이미지로 저장</div>
       <button type="button" class="export-button" id="exportImageButton">저장</button>
     </div>
+    <label class="export-check-row"><input type="checkbox" id="omitPreviewCheckbox"> 미리보기 이미지 미포함</label>
+    <p class="export-note">체크 시 빈칸으로 저장됩니다.</p>
   </section>
   <section class="character-area">
     <div class="character-header">
@@ -460,8 +518,17 @@ h1 {
     <button type="button" class="name-edit-button" id="editCharacterNameButton" hidden>수정</button>
   </section>
 
-  <section class="parts-panel">
-    <main class="parts-grid" id="partsGrid"></main>
+  <section class="editor-layout">
+    <aside class="preview-panel">
+      <h2 class="preview-heading">캐릭터 미리보기</h2>
+      <div class="character-preview" id="characterPreview" aria-label="선택한 파츠 미리보기">
+        <div class="preview-empty" id="previewEmpty">캐릭터를 추가한 뒤 파츠를 선택해 주세요.</div>
+      </div>
+      <p class="preview-caption">미리보기 이미지로, 실제 인게임 적용 이미지는 다를 수 있습니다.</p>
+    </aside>
+    <div class="parts-panel">
+      <main class="parts-grid" id="partsGrid"></main>
+    </div>
   </section>
 </div>
 
@@ -1206,15 +1273,16 @@ async function exportCharacterImage() {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const exportWindow = isIOS ? window.open("about:blank", "_blank") : null;
   const canvas = document.createElement("canvas");
-  // 파츠 목록만 여백을 두고 컴퓨터 화면에서 보기 편한 크기로 저장합니다.
-  canvas.width = 1320;
-  canvas.height = 887;
+  // 가로형 고정 출력 이미지: 왼쪽 미리보기 + 오른쪽 3-5-5 파츠 표
+  canvas.width = 1800;
+  canvas.height = 840;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.fillStyle = "#333333";
   ctx.textAlign = "center";
+  const previewBox = { x: 48, y: 100, w: 390, h: 390 };
   const characterName = character.name || "이름 없는 캐릭터";
 
   // 캔버스에 실제로 출력할 모든 한글 문자를 포함해 웹폰트 로딩을 기다립니다.
@@ -1224,10 +1292,10 @@ async function exportCharacterImage() {
     .join(" ");
   if (document.fonts && document.fonts.load) {
     await document.fonts.load('42px "Jua"', characterName);
-    await document.fonts.load('500 18px "IBM Plex Sans KR"', categoryLabelText);
+    await document.fonts.load('500 18px "IBM Plex Sans KR"', categoryLabelText + " 미리보기 이미지 없음");
     await document.fonts.ready;
     // 폰트가 준비된 뒤 실제 출력에 사용할 글리프가 준비됐는지도 확인합니다.
-    while (!document.fonts.check('500 18px "IBM Plex Sans KR"', categoryLabelText) ||
+    while (!document.fonts.check('500 18px "IBM Plex Sans KR"', categoryLabelText + " 미리보기 이미지 없음") ||
            !document.fonts.check('42px "Jua"', characterName)) {
       await new Promise(resolve => setTimeout(resolve, 100));
       await document.fonts.ready;
@@ -1235,24 +1303,42 @@ async function exportCharacterImage() {
   }
   ctx.font = '42px "Jua", sans-serif';
   ctx.textBaseline = "alphabetic";
-  ctx.fillText(characterName, canvas.width / 2, 62, canvas.width - 96);
+  ctx.fillText(characterName, previewBox.x + previewBox.w / 2, 62, previewBox.w);
+  // 이후 텍스트도 모두 가운데 정렬합니다.
 
+  const omitPreview = $("omitPreviewCheckbox").checked;
   const roundedRect = (x, y, w, h, r) => {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
   };
+  if (omitPreview) {
+    // 체크 시 모서리가 둥근 미리보기 영역을 실제 투명하게 저장
+    ctx.save();
+    roundedRect(previewBox.x, previewBox.y, previewBox.w, previewBox.h, 22);
+    ctx.clip();
+    ctx.clearRect(previewBox.x, previewBox.y, previewBox.w, previewBox.h);
+    ctx.restore();
+  } else {
+    roundedRect(previewBox.x, previewBox.y, previewBox.w, previewBox.h, 22);
+    ctx.fillStyle = exportTheme.light;
+    ctx.fill();
+    ctx.strokeStyle = exportTheme.border;
+    ctx.stroke();
+    ctx.fillStyle = "#858d81";
+    ctx.font = "18px 'IBM Plex Sans KR', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("미리보기 이미지 없음", previewBox.x + previewBox.w / 2, previewBox.y + previewBox.h / 2);
+  }
 
   // 선택하지 않은 파츠도 빠뜨리지 않고 모든 카테고리를 내보냅니다.
   const entries = categories.map(category => ({ category, part: character.parts[category] || null }));
-  const gridY = 110;
-  const gapX = 14, gapY = 14;
-  const cellW = 210, cellH = 210;
-  // 화면 순서 그대로 3개 / 5개 / 5개로 배치하고 각 줄을 가운데 정렬합니다.
+  const gridX = 480, gridY = 100;
+  const gapX = 12, gapY = 14;
+  const cellW = 244, cellH = 230;
+  // 화면 순서 그대로 3개 / 5개 / 5개로 배치
   const rowLayout = [entries.slice(0, 3), entries.slice(3, 8), entries.slice(8, 13)];
   for (let row = 0; row < rowLayout.length; row++) {
     const rowEntries = rowLayout[row];
-    const rowWidth = rowEntries.length * cellW + (rowEntries.length - 1) * gapX;
-    const gridX = (canvas.width - rowWidth) / 2;
     for (let col = 0; col < rowEntries.length; col++) {
       const { category, part } = rowEntries[col];
       const x = gridX + col * (cellW + gapX);
@@ -1304,13 +1390,13 @@ async function exportCharacterImage() {
             await imageReady;
           }
           // 파츠 명칭은 내보내지 않으므로 이미지에 더 많은 공간을 줍니다.
-          const maxW = cellW - 18, maxH = cellH - 58;
+          const maxW = cellW - 20, maxH = 188;
           const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
           const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
           ctx.save();
           roundedRect(x, y, cellW, cellH, 18);
           ctx.clip();
-          ctx.drawImage(img, x + (cellW - w) / 2, y + 42 + (cellH - 42 - h) / 2, w, h);
+          ctx.drawImage(img, x + (cellW - w) / 2, y + 34 + (maxH - h) / 2, w, h);
           ctx.restore();
         } catch (e) { /* 이미지 로딩 실패 시에도 카테고리와 이름 칸은 유지 */ }
       }
@@ -1465,8 +1551,21 @@ $("deleteConfirmButton").addEventListener("click", () => {
   renderParts();
 });
 
+/* 캐릭터 미리보기 영역에는 파츠 썸네일을 겹쳐 표시하지 않습니다. */
+function renderCharacterPreview() {
+  const preview = $("characterPreview");
+  preview.replaceChildren();
+  const empty = document.createElement("div");
+  empty.className = "preview-empty";
+  empty.textContent = currentCharacterIndex < 0 || !characters[currentCharacterIndex]
+    ? "캐릭터를 추가한 뒤 파츠를 선택해 주세요."
+    : "미리보기 이미지는 별도로 제공되지 않습니다.";
+  preview.appendChild(empty);
+}
+
 /* 파츠 그리드 */
 function renderParts() {
+  renderCharacterPreview();
   const grid = $("partsGrid");
   grid.replaceChildren();
 
