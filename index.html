@@ -1198,9 +1198,9 @@ async function exportCharacterImage() {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const exportWindow = isIOS ? window.open("about:blank", "_blank") : null;
   const canvas = document.createElement("canvas");
-  // 파츠 목록만 가로형 이미지로 저장합니다.
+  // 파츠 목록만 여백을 두고 컴퓨터 화면에서 보기 편한 크기로 저장합니다.
   canvas.width = 1800;
-  canvas.height = 1150;
+  canvas.height = 850;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1236,13 +1236,15 @@ async function exportCharacterImage() {
 
   // 선택하지 않은 파츠도 빠뜨리지 않고 모든 카테고리를 내보냅니다.
   const entries = categories.map(category => ({ category, part: character.parts[category] || null }));
-  const gridX = 48, gridY = 100;
-  const gapX = 12, gapY = 14;
-  const cellW = 330, cellH = 330;
-  // 파츠 목록을 5개 / 5개 / 3개로 넓게 배치
-  const rowLayout = [entries.slice(0, 5), entries.slice(5, 10), entries.slice(10, 15)];
+  const gridY = 110;
+  const gapX = 14, gapY = 14;
+  const cellW = 220, cellH = 220;
+  // 화면 순서 그대로 3개 / 5개 / 5개로 배치하고 각 줄을 가운데 정렬합니다.
+  const rowLayout = [entries.slice(0, 3), entries.slice(3, 8), entries.slice(8, 13)];
   for (let row = 0; row < rowLayout.length; row++) {
     const rowEntries = rowLayout[row];
+    const rowWidth = rowEntries.length * cellW + (rowEntries.length - 1) * gapX;
+    const gridX = (canvas.width - rowWidth) / 2;
     for (let col = 0; col < rowEntries.length; col++) {
       const { category, part } = rowEntries[col];
       const x = gridX + col * (cellW + gapX);
@@ -1294,7 +1296,7 @@ async function exportCharacterImage() {
             await imageReady;
           }
           // 파츠 명칭은 내보내지 않으므로 이미지에 더 많은 공간을 줍니다.
-          const maxW = cellW - 20, maxH = 188;
+          const maxW = cellW - 18, maxH = 150;
           const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
           const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
           ctx.save();
